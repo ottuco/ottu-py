@@ -294,6 +294,19 @@ class TestSessionAutoDebit(OttuAutoDebitMixin):
 
 
 class TestSessionUpdate:
+    @pytest.fixture
+    def mocked_retrieve(self, httpx_mock, response_checkout):
+        # The update tests call session.retrieve() first. This GET was never mocked, so
+        # older pytest-httpx answered it with an error the tests ignored; >= 0.32 fails
+        # on any unmatched request.
+        httpx_mock.add_response(
+            url="https://test.ottu.dev/b/checkout/v1/pymt-txn/"
+            "10039bbdadb8ef80dd9e16e200c241b139684a8d",
+            method="GET",
+            status_code=200,
+            json=response_checkout,
+        )
+
     def test_session_update_signature(
         self,
         signature_info_session_update,
@@ -314,6 +327,7 @@ class TestSessionUpdate:
     def test_session_update_fail(
         self,
         httpx_mock,
+        mocked_retrieve,
         response_checkout,
         auth_api_key,
         ottu_instance,
@@ -335,6 +349,7 @@ class TestSessionUpdate:
     def test_session_update_minimal(
         self,
         httpx_mock,
+        mocked_retrieve,
         response_checkout,
         auth_api_key,
         ottu_instance,
@@ -356,6 +371,7 @@ class TestSessionUpdate:
     def test_session_update_with_attachment(
         self,
         httpx_mock,
+        mocked_retrieve,
         response_checkout,
         auth_api_key,
         ottu_instance,
@@ -386,6 +402,9 @@ class TestSessionUpdate:
         )
 
 
+# Each op test reads the session back after the operation, hitting the same mocked
+# URL twice; pytest-httpx >= 0.32 no longer reuses a matched response.
+@pytest.mark.httpx_mock(can_send_already_matched_responses=True)
 class TestOps:
     @pytest.mark.parametrize(
         "op_name, extra_params",

@@ -14,6 +14,8 @@ For Django integration (includes async support):
 pip install ottu-py[django]
 ```
 
+The `django` extra supports Django 4.2 to 6.x. Django 6.0 and later need Python 3.12 or newer.
+
 For async support without Django:
 
 ```bash
