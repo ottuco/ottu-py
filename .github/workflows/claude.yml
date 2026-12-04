@@ -38,9 +38,13 @@ jobs:
 
       - name: Run Claude Code
         id: claude
-        uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
+        uses: anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df # v1.0.294
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Explicit, not left to the default: v1.0.286 defaulted to "true", so a
+          # maintainer's @claude on a fork PR checked out the fork's code and could
+          # push it to a pr-N branch here, where branch CI can read repo secrets.
+          allow_fork_prs: "false"
 
           # This is an optional setting that allows Claude to read CI results on PRs
           additional_permissions: |
