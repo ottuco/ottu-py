@@ -1,20 +1,12 @@
-# Builds the package when a release is published and uploads it to PyPI.
+# Builds the package when a release is published and uploads it to PyPI with
+# Trusted Publishing (OIDC): PyPI trusts this repository, this workflow file and the
+# `pypi` environment, so no PyPI token is stored anywhere (#161438).
 #
-# The build job has no credentials. The publish jobs run in the `pypi` GitHub
-# environment (#161438). That environment only becomes the sole publish path
-# after the switch to Trusted Publishing and the removal of PYPI_API_TOKEN: until
-# then the token is a repository secret that any workflow with write access can read.
-# The "release commit is on main" check below guards against mistakes; the real
-# controls are the `pypi` environment rules (tag pattern v*, required reviewer)
-# and a tag ruleset on v*.
-#
-# Publishing mode is chosen by the repository variable PYPI_TRUSTED_PUBLISHING,
-# one job per mode so that only the trusted job can ask for an OIDC token:
-#   unset or not "true": publish-legacy, uploads with the PYPI_API_TOKEN secret
-#           (as before), no id-token permission.
-#   "true": publish-trusted, PyPI Trusted Publishing (OIDC), no token. Switch on
-#           only after the trusted publisher exists on PyPI (see the PR description).
-# The job not picked is skipped and never asks for the `pypi` environment.
+# The build job has no credentials. The publish job runs in the `pypi` GitHub
+# environment: only v* tags, and a reviewer other than the person who started the
+# release must approve. A tag ruleset on v* limits who can create release tags.
+# The "release commit is on main" check below guards against mistakes; the
+# environment rules and the tag ruleset are the real controls.
 
 name: Upload Python Package
 
@@ -69,7 +61,6 @@ jobs:
 
   publish-trusted:
     needs: build
-    if: ${{ vars.PYPI_TRUSTED_PUBLISHING == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment:
@@ -84,31 +75,7 @@ jobs:
         name: dist
         path: dist/
 
-    - name: Publish package (trusted publishing)
+    - name: Publish package
       uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       with:
-        verbose: true
-
-  # Remove this job after the switch (step 6 on #161438).
-  publish-legacy:
-    needs: build
-    if: ${{ vars.PYPI_TRUSTED_PUBLISHING != 'true' }}
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    environment:
-      name: pypi
-      url: https://pypi.org/project/ottu-py/
-    permissions: {}  # token upload; no OIDC token, as on main today
-    steps:
-    - name: Get the built files
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: dist
-        path: dist/
-
-    - name: Publish package (legacy token, remove after the switch)
-      uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
-      with:
-        user: __token__
-        password: ${{ secrets.PYPI_API_TOKEN }}
         verbose: true
