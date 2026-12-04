@@ -1,9 +1,9 @@
 # Changelog
 
-## 3.1.0 — unreleased
+## 3.1.0 — December 4, 2026
 
 - Task #162388, Task #161439: the `django` extra now allows Django 4.2 to 6.x (`django>=4.2,<7`), up from `<4.3`. Projects on Django 5.2 LTS, 6.0 and 6.1 can install `ottu-py[django]`. CI tests Django 4.2, 5.2, 6.0 and 6.1. The SDK code is unchanged.
-- Task #161438: releases build in a job with no credentials and publish from the `pypi` GitHub environment. PyPI Trusted Publishing is ready to switch on with the `PYPI_TRUSTED_PUBLISHING` repository variable. Every GitHub Action is pinned to a commit SHA.
+- Task #161438: releases build in a job with no credentials and publish from the `pypi` GitHub environment. Uploads use PyPI Trusted Publishing after a reviewer approves; no PyPI token is stored. Every GitHub Action is pinned to a commit SHA.
 - Test dependencies: pytest 9.0.3 and pytest-httpx 0.36.2 (supersedes Dependabot PR 26).
 
 ---
