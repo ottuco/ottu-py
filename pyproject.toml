@@ -46,7 +46,7 @@ dependencies = [
 
 [project.optional-dependencies]
 django = [
-    "django<4.3",
+    "django>=4.2,<7",
     "asgiref>=3.6.0"
 ]
 async = [
