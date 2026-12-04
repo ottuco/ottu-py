@@ -1,9 +1,13 @@
+import pytest
 from django.core.cache import cache
 
 from ottu.auth import BasicAuth, KeycloakClientAuth, KeycloakPasswordAuth
 from ottu.ottu import Ottu
 
 
+# test_kc_auth sends the same health-check twice (second call proves the token
+# comes from the cache); pytest-httpx >= 0.32 no longer reuses a matched response.
+@pytest.mark.httpx_mock(can_send_already_matched_responses=True)
 class KCAuthTestMixin:
     __test__ = False
     auth: BasicAuth
