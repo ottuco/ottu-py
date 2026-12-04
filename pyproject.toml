@@ -24,7 +24,7 @@ build-backend = "setuptools.build_meta"
 name = "ottu-py"
 version = "3.1.0"
 authors = [
-    { name = "Jerin Peter George", email = "jerinpetergeorge@gmail.com" },
+    { name = "Ankit Kundariya", email = "ankit.kundariya@ottu.com" },
 ]
 description = "Python bindings for the Ottu Checkout API"
 readme = "README.md"
