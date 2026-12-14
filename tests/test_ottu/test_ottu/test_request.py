@@ -195,7 +195,7 @@ class TestRequest:
 
 
 SENSITIVE = {
-    "token": "tok_9f8e7d6c5b4a",
+    "token": "test-token-not-sensitive",
     "customer_email": "jane.roe@example.com",
     "customer_phone": "+96550000000",
     "customer_first_name": "Janelle",

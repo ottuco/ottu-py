@@ -48,7 +48,7 @@ class TestWebhookReceiveView:
             **webhook_payload,
             "session_id": "sess-1",
             "order_no": "order-1\nforged",
-            "token": "tok_9f8e7d6c5b4a",
+            "token": "test-token-not-sensitive",
             "customer_email": "jane.roe@example.com",
         }
         with caplog.at_level(logging.DEBUG, logger="ottu-py"):
