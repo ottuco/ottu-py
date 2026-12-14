@@ -534,6 +534,17 @@ response = ottu.auto_debit_autoflow(
 print(response)
 ```
 
+## Logging
+
+The SDK logs to the `ottu-py` logger with Python's standard `logging`, so your own configuration (including Django's `LOGGING`) decides what is shown.
+
+```
+Sending POST request to /b/checkout/v1/pymt-txn/
+Received 400 response from POST /b/checkout/v1/pymt-txn/ in 142 ms error_fields=amount
+```
+
+Lines never contain request bodies, headers, query strings or error values. The HTTP library's `httpx` logger does write full URLs at `INFO`; set it to `WARNING` to keep them out of your logs.
+
 ## Async Support
 
 The SDK provides full asynchronous support through the `OttuAsync` class using `asgiref.sync.sync_to_async` wrapper. This ensures 100% identical behavior between sync and async versions while providing proper async/await support.

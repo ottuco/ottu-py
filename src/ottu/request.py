@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import logging
+import re
 from json import JSONDecodeError
+from time import monotonic_ns
 from urllib.parse import urlparse
 
 import httpx
@@ -10,6 +12,10 @@ from . import urls
 from .mixins import ResponseMixin
 
 logger = logging.getLogger("ottu-py")
+
+# Both values come from outside the SDK, so only plain identifiers are logged.
+_SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+_FIELD_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 
 
 class OttuPYResponse(ResponseMixin):
@@ -30,7 +36,9 @@ class BaseRequestResponseHandler:
         self.method = method
         self.url = url
         self.kwargs = kwargs
-        self._error_type: str | None = None
+        # Set when the request raises, and read again by the log line.
+        self._error: Exception | None = None
+        self._duration_ns = 0
 
     @property
     def path(self) -> str:
@@ -96,8 +104,7 @@ class BaseRequestResponseHandler:
         return self._parse_error(exc, status_code=status_code)
 
     def _parse_error(self, exc: Exception, status_code: int = 500) -> OttuPYResponse:
-        # The type only: an exception message can quote request values.
-        self._error_type = type(exc).__name__
+        self._error = exc
         return OttuPYResponse(
             success=False,
             status_code=status_code,
@@ -117,11 +124,62 @@ class BaseRequestResponseHandler:
         # The SDK passes an HTTPMethod enum; log "POST", not "HTTPMethod.POST".
         return getattr(self.method, "value", self.method)
 
+    def _session_id(self, response: OttuPYResponse) -> str | None:
+        sources = (
+            self.kwargs.get("json"),
+            self.kwargs.get("data"),
+            response.response,
+        )
+        for source in sources:
+            value = source.get("session_id") if isinstance(source, dict) else None
+            if isinstance(value, str) and _SESSION_ID.fullmatch(value):
+                return value
+        return None
+
+    @staticmethod
+    def _error_fields(response: OttuPYResponse) -> list[str]:
+        """
+        The names of the fields an error reply complains about, never their values.
+        """
+        if not isinstance(response.error, dict):
+            return []
+        names = (
+            name
+            for name in response.error
+            # "detail" is the generic message key, not a field.
+            if name != "detail" and _FIELD_NAME.fullmatch(str(name))
+        )
+        return sorted(names)[:10]
+
+    def _failure_reason(self, status: int) -> str:
+        if self._error is None:
+            return "http_client_error" if status < 500 else "http_server_error"
+        if isinstance(self._error, httpx.TimeoutException):
+            return "timeout"
+        if isinstance(self._error, httpx.TransportError):
+            return "connection_error"
+        if isinstance(self._error, httpx.HTTPError):
+            return "request_error"
+        return "unexpected_error"
+
+    def _log_fields(self, action: str, **event) -> dict:
+        # "ecs_event", not "event": some log processors keep the message in "event".
+        return {
+            "ecs_event": {"action": action, **event},
+            "http": {"request": {"method": self._log_method}},
+            "url": {"domain": urlparse(self.url).hostname, "path": self._log_path},
+        }
+
     # Log lines never carry kwargs, bodies or headers: they hold card tokens and
     # customer data.
 
     def _log_request(self):
-        logger.info("Sending %s request to %s", self._log_method, self._log_path)
+        logger.info(
+            "Sending %s request to %s",
+            self._log_method,
+            self._log_path,
+            extra=self._log_fields("net.request_sent"),
+        )
 
     def _log_response(self, response: OttuPYResponse):
         status = response.status_code
@@ -135,23 +193,53 @@ class BaseRequestResponseHandler:
             level = logging.WARNING
         else:
             level = logging.ERROR
-        if self._error_type:
-            # The status is the SDK's own, so do not say a response was received.
+
+        fields = self._log_fields(
+            "net.request_failed" if self._error else "net.response_received",
+            outcome="success" if response.success else "failure",
+            duration=self._duration_ns,
+        )
+        labels: dict = {}
+        context = ""
+        if session_id := self._session_id(response):
+            labels["session_id"] = session_id
+            context = f" session_id={session_id}"
+        if not response.success:
+            fields["ecs_event"]["reason"] = self._failure_reason(status)
+            if error_fields := self._error_fields(response):
+                labels["error_fields"] = error_fields
+                context += f" error_fields={','.join(error_fields)}"
+        if labels:
+            fields["labels"] = labels
+        duration_ms = self._duration_ns // 1_000_000
+
+        if self._error:
+            # The type only: an exception message can quote request values. The
+            # status is the SDK's own, so do not say a response was received.
+            error_type = type(self._error).__name__
+            fields["error"] = {"type": error_type}
             logger.log(
                 level,
-                "Request %s %s failed with %s, returning %s",
+                "Request %s %s failed with %s after %d ms, returning %s%s",
                 self._log_method,
                 self._log_path,
-                self._error_type,
+                error_type,
+                duration_ms,
                 status,
+                context,
+                extra=fields,
             )
             return
+        fields["http"]["response"] = {"status_code": status}
         logger.log(
             level,
-            "Received %s response from %s %s",
+            "Received %s response from %s %s in %d ms%s",
             status,
             self._log_method,
             self._log_path,
+            duration_ms,
+            context,
+            extra=fields,
         )
 
 
@@ -177,6 +265,8 @@ class RequestResponseHandler(BaseRequestResponseHandler):
             return self.process_unknown_error(exc)
 
     def process(self) -> OttuPYResponse:
+        started = monotonic_ns()
         response = self._process()
+        self._duration_ns = monotonic_ns() - started
         self._log_response(response)
         return response
