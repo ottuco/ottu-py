@@ -539,8 +539,8 @@ print(response)
 The SDK logs to the `ottu-py` logger with Python's standard `logging`, so your own configuration (including Django's `LOGGING`) decides what is shown.
 
 ```
-Sending POST request to /b/checkout/v1/pymt-txn/
-Received 400 response from POST /b/checkout/v1/pymt-txn/ in 142 ms error_fields=amount
+Sending POST request to merchant.ottu.net/b/checkout/v1/pymt-txn/
+Received 400 response from POST merchant.ottu.net/b/checkout/v1/pymt-txn/ in 142 ms error_fields=amount
 ```
 
 Lines never contain request bodies, headers, query strings or error values. The HTTP library's `httpx` logger does write full URLs at `INFO`; set it to `WARNING` to keep them out of your logs.

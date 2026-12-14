@@ -233,8 +233,9 @@ def test_log_lines_carry_no_request_data(
         else " error_fields=customer_email,customer_first_name,customer_phone,token"
     )
     assert ottu_log_lines(caplog) == [
-        "Sending POST request to /any/path",
-        f"Received {status_code} response from POST /any/path in 0 ms{names}",
+        "Sending POST request to test.ottu.dev/any/path",
+        f"Received {status_code} response "
+        f"from POST test.ottu.dev/any/path in 0 ms{names}",
     ]
     # The extra fields are as clean as the message.
     attached = repr([r.__dict__ for r in caplog.records if r.name == "ottu-py"])
@@ -259,8 +260,8 @@ def test_failed_request_log_names_the_error_type(
     with caplog.at_level(logging.DEBUG, logger="ottu-py"):
         ottu.send_request(path="/any/path", method="POST", json=SENSITIVE)
     assert ottu_log_lines(caplog) == [
-        "Sending POST request to /any/path",
-        f"Request POST /any/path failed with {error.__name__} "
+        "Sending POST request to test.ottu.dev/any/path",
+        f"Request POST test.ottu.dev/any/path failed with {error.__name__} "
         f"after 0 ms, returning {status_code}",
     ]
     assert caplog.records[-1].ecs_event["reason"] == reason
@@ -274,8 +275,8 @@ def test_card_delete_log_lines_mask_the_token(
     with caplog.at_level(logging.DEBUG, logger="ottu-py"):
         ottu.cards.delete(token=SENSITIVE["token"], customer_id="cust-1")
     assert ottu_log_lines(caplog) == [
-        "Sending DELETE request to /b/pbl/v2/card/***/",
-        "Received 204 response from DELETE /b/pbl/v2/card/***/ in 0 ms",
+        "Sending DELETE request to test.ottu.dev/b/pbl/v2/card/***/",
+        "Received 204 response from DELETE test.ottu.dev/b/pbl/v2/card/***/ in 0 ms",
     ]
     # Only the log line is masked; the request still names the card.
     assert SENSITIVE["token"] in httpx_mock.get_request().url.path
@@ -290,7 +291,10 @@ def test_duration_is_logged_in_the_line_and_in_the_fields(
     with caplog.at_level(logging.INFO, logger="ottu-py"):
         ottu.send_request(path="/any/path", method="GET")
     record = caplog.records[-1]
-    assert record.getMessage() == "Received 200 response from GET /any/path in 12 ms"
+    assert (
+        record.getMessage()
+        == "Received 200 response from GET test.ottu.dev/any/path in 12 ms"
+    )
     assert record.ecs_event == {
         "action": "net.response_received",
         "outcome": "success",
@@ -301,6 +305,7 @@ def test_duration_is_logged_in_the_line_and_in_the_fields(
         "response": {"status_code": 200},
     }
     assert record.url == {"domain": "test.ottu.dev", "path": "/any/path"}
+    assert record.funcName == "_log_response"
 
 
 @pytest.mark.parametrize(
@@ -321,7 +326,7 @@ def test_log_line_names_the_session(
         ottu.send_request(path="/any/path", method="POST", json=sent)
     suffix = f" session_id={session_id}" if session_id else ""
     assert ottu_log_lines(caplog)[-1] == (
-        f"Received 200 response from POST /any/path in 0 ms{suffix}"
+        f"Received 200 response from POST test.ottu.dev/any/path in 0 ms{suffix}"
     )
 
 
@@ -337,8 +342,11 @@ def test_error_reply_logs_field_names_that_are_plain_identifiers(
         ottu.send_request(path="/any/path", method="POST", json={})
     record = caplog.records[-1]
     assert record.getMessage().endswith(" in 0 ms error_fields=amount")
-    assert record.labels == {"error_fields": ["amount"]}
+    # No labels: a library must not replace the app's own.
+    assert not hasattr(record, "labels")
+    assert record.ecs_event["action"] == "net.request_failed"
     assert record.ecs_event["reason"] == "http_client_error"
+    assert record.error == {"type": "HTTPStatusError"}
 
 
 def test_a_field_name_the_app_already_uses_does_not_fail_the_request(
@@ -361,6 +369,6 @@ def test_a_field_name_the_app_already_uses_does_not_fail_the_request(
         logging.setLogRecordFactory(original)
     assert response.success
     assert ottu_log_lines(caplog) == [
-        "Sending GET request to /any/path",
-        "Received 200 response from GET /any/path in 0 ms",
+        "Sending GET request to test.ottu.dev/any/path",
+        "Received 200 response from GET test.ottu.dev/any/path in 0 ms",
     ]

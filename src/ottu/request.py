@@ -19,12 +19,15 @@ _FIELD_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 
 
 def _log(level: int, message: str, *args, extra: dict) -> None:
+    # stacklevel=2: the record names the method that logged, not this helper.
     try:
-        logger.log(level, message, *args, extra=extra)
-    except KeyError:
+        logger.log(level, message, *args, extra=extra, stacklevel=2)
+    except KeyError as err:
         # The app's LogRecord factory already sets one of these names. Logging must
         # never fail a payment call, so keep the line and drop the fields.
-        logger.log(level, message, *args)
+        if "Attempt to overwrite" not in str(err):
+            raise
+        logger.log(level, message, *args, stacklevel=2)
 
 
 class OttuPYResponse(ResponseMixin):
@@ -133,6 +136,15 @@ class BaseRequestResponseHandler:
         # The SDK passes an HTTPMethod enum; log "POST", not "HTTPMethod.POST".
         return getattr(self.method, "value", self.method)
 
+    @property
+    def _log_host(self) -> str:
+        return urlparse(self.url).hostname or ""
+
+    @property
+    def _log_target(self) -> str:
+        # Host and path: it says which server failed. Never the query string.
+        return f"{self._log_host}{self._log_path}"
+
     def _session_id(self, response: OttuPYResponse) -> str | None:
         sources = (
             self.kwargs.get("json"),
@@ -176,7 +188,7 @@ class BaseRequestResponseHandler:
         return {
             "ecs_event": {"action": action, **event},
             "http": {"request": {"method": self._log_method}},
-            "url": {"domain": urlparse(self.url).hostname, "path": self._log_path},
+            "url": {"domain": self._log_host, "path": self._log_path},
         }
 
     # Log lines never carry kwargs, bodies or headers: they hold card tokens and
@@ -187,7 +199,7 @@ class BaseRequestResponseHandler:
             logging.INFO,
             "Sending %s request to %s",
             self._log_method,
-            self._log_path,
+            self._log_target,
             extra=self._log_fields("net.request_sent"),
         )
 
@@ -205,25 +217,21 @@ class BaseRequestResponseHandler:
             level = logging.ERROR
 
         fields = self._log_fields(
-            "net.request_failed" if self._error else "net.response_received",
+            "net.response_received" if response.success else "net.request_failed",
             outcome="success" if response.success else "failure",
             duration=self._duration_ns,
         )
-        labels: dict = {}
         context = ""
         if session_id := self._session_id(response):
-            labels["session_id"] = session_id
             context = f" session_id={session_id}"
         if not response.success:
             fields["ecs_event"]["reason"] = self._failure_reason(status)
+            fields["error"] = {"type": "HTTPStatusError"}
             if error_fields := self._error_fields(response):
-                labels["error_fields"] = error_fields
                 context += f" error_fields={','.join(error_fields)}"
-        if labels:
-            fields["labels"] = labels
         duration_ms = self._duration_ns // 1_000_000
 
-        if self._error:
+        if self._error is not None:
             # The type only: an exception message can quote request values. The
             # status is the SDK's own, so do not say a response was received.
             error_type = type(self._error).__name__
@@ -232,7 +240,7 @@ class BaseRequestResponseHandler:
                 level,
                 "Request %s %s failed with %s after %d ms, returning %s%s",
                 self._log_method,
-                self._log_path,
+                self._log_target,
                 error_type,
                 duration_ms,
                 status,
@@ -246,7 +254,7 @@ class BaseRequestResponseHandler:
             "Received %s response from %s %s in %d ms%s",
             status,
             self._log_method,
-            self._log_path,
+            self._log_target,
             duration_ms,
             context,
             extra=fields,
