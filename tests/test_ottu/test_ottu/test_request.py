@@ -225,17 +225,20 @@ def test_log_lines_carry_no_request_data(httpx_mock, auth_api_key, caplog, statu
     ]
 
 
-def test_failed_request_log_names_the_error_type(mocker, auth_api_key, caplog):
-    mocker.patch(
-        "httpx._client.Client.request",
-        side_effect=httpx.ConnectError(str(SENSITIVE)),
-    )
+@pytest.mark.parametrize(
+    ("error", "status_code"),
+    [(httpx.ConnectError, 500), (httpx.ReadTimeout, 504), (ValueError, 500)],
+)
+def test_failed_request_log_names_the_error_type(
+    mocker, auth_api_key, caplog, error, status_code
+):
+    mocker.patch("httpx._client.Client.request", side_effect=error(str(SENSITIVE)))
     ottu = Ottu(merchant_id="test.ottu.dev", auth=auth_api_key)
     with caplog.at_level(logging.DEBUG, logger="ottu-py"):
         ottu.send_request(path="/any/path", method="POST", json=SENSITIVE)
     assert ottu_log_lines(caplog) == [
         "Sending POST request to /any/path",
-        "Request POST /any/path failed with ConnectError, returning 500",
+        f"Request POST /any/path failed with {error.__name__}, returning {status_code}",
     ]
 
 
