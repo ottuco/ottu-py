@@ -2,7 +2,7 @@
 
 ## 3.2.0 — unreleased
 
-- Task #160122: log lines no longer contain request data. Request and response lines now carry only the method, URL path and status: no request arguments, bodies, headers, query string or error body, at any level. The saved-card token in the card delete path is logged as `***`. The Django webhook view logs only `session_id` and `order_no`, not the body. Log levels are unchanged. If you search or filter logs by the old message text, update it. The error body is still returned to your code in `error`.
+- Task #160122: log lines no longer contain request data. Request and response lines now carry only the method, URL path and status: no request arguments, bodies, headers, query string or error body, at any level. The saved-card token in the card delete path is logged as `***`. The Django webhook view logs only `session_id` and `order_no`, not the body. Log levels are unchanged. If you search or filter logs by the old message text, update it. The error body is still returned to your code in `error`. This covers the `ottu-py` logger only: the HTTP library's own `httpx` logger still writes the full URL at `INFO`, including the query string and, for a card delete, the token. Set the `httpx` logger to `WARNING` if that matters to you.
 
 ---
 
