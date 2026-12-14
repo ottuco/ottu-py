@@ -18,6 +18,15 @@ _SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _FIELD_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 
 
+def _log(level: int, message: str, *args, extra: dict) -> None:
+    try:
+        logger.log(level, message, *args, extra=extra)
+    except KeyError:
+        # The app's LogRecord factory already sets one of these names. Logging must
+        # never fail a payment call, so keep the line and drop the fields.
+        logger.log(level, message, *args)
+
+
 class OttuPYResponse(ResponseMixin):
     pass
 
@@ -174,7 +183,8 @@ class BaseRequestResponseHandler:
     # customer data.
 
     def _log_request(self):
-        logger.info(
+        _log(
+            logging.INFO,
             "Sending %s request to %s",
             self._log_method,
             self._log_path,
@@ -218,7 +228,7 @@ class BaseRequestResponseHandler:
             # status is the SDK's own, so do not say a response was received.
             error_type = type(self._error).__name__
             fields["error"] = {"type": error_type}
-            logger.log(
+            _log(
                 level,
                 "Request %s %s failed with %s after %d ms, returning %s%s",
                 self._log_method,
@@ -231,7 +241,7 @@ class BaseRequestResponseHandler:
             )
             return
         fields["http"]["response"] = {"status_code": status}
-        logger.log(
+        _log(
             level,
             "Received %s response from %s %s in %d ms%s",
             status,

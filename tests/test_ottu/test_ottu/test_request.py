@@ -243,11 +243,16 @@ def test_log_lines_carry_no_request_data(
 
 
 @pytest.mark.parametrize(
-    ("error", "status_code"),
-    [(httpx.ConnectError, 500), (httpx.ReadTimeout, 504), (ValueError, 500)],
+    ("error", "status_code", "reason"),
+    [
+        (httpx.ConnectError, 500, "connection_error"),
+        (httpx.ReadTimeout, 504, "timeout"),
+        (httpx.TooManyRedirects, 500, "request_error"),
+        (ValueError, 500, "unexpected_error"),
+    ],
 )
 def test_failed_request_log_names_the_error_type(
-    mocker, auth_api_key, caplog, frozen_clock, error, status_code
+    mocker, auth_api_key, caplog, frozen_clock, error, status_code, reason
 ):
     mocker.patch("httpx._client.Client.request", side_effect=error(str(SENSITIVE)))
     ottu = Ottu(merchant_id="test.ottu.dev", auth=auth_api_key)
@@ -258,6 +263,7 @@ def test_failed_request_log_names_the_error_type(
         f"Request POST /any/path failed with {error.__name__} "
         f"after 0 ms, returning {status_code}",
     ]
+    assert caplog.records[-1].ecs_event["reason"] == reason
 
 
 def test_card_delete_log_lines_mask_the_token(
@@ -333,3 +339,28 @@ def test_error_reply_logs_field_names_that_are_plain_identifiers(
     assert record.getMessage().endswith(" in 0 ms error_fields=amount")
     assert record.labels == {"error_fields": ["amount"]}
     assert record.ecs_event["reason"] == "http_client_error"
+
+
+def test_a_field_name_the_app_already_uses_does_not_fail_the_request(
+    httpx_mock, auth_api_key, caplog, frozen_clock
+):
+    original = logging.getLogRecordFactory()
+
+    def factory(*args, **kwargs):
+        record = original(*args, **kwargs)
+        record.url = "set by the app"
+        return record
+
+    httpx_mock.add_response(status_code=200, json={})
+    ottu = Ottu(merchant_id="test.ottu.dev", auth=auth_api_key)
+    logging.setLogRecordFactory(factory)
+    try:
+        with caplog.at_level(logging.INFO, logger="ottu-py"):
+            response = ottu.send_request(path="/any/path", method="GET")
+    finally:
+        logging.setLogRecordFactory(original)
+    assert response.success
+    assert ottu_log_lines(caplog) == [
+        "Sending GET request to /any/path",
+        "Received 200 response from GET /any/path in 0 ms",
+    ]
