@@ -192,3 +192,61 @@ class TestRequest:
         request = httpx_mock.get_request()
         timeout = request.extensions.get("timeout", {})
         assert timeout == {"connect": 22, "pool": 22, "read": 22, "write": 22}
+
+
+SENSITIVE = {
+    "token": "tok_9f8e7d6c5b4a",
+    "customer_email": "jane.roe@example.com",
+    "customer_phone": "+96550000000",
+    "customer_first_name": "Janelle",
+}
+
+
+def ottu_log_lines(caplog):
+    return [r.getMessage() for r in caplog.records if r.name == "ottu-py"]
+
+
+@pytest.mark.parametrize("status_code", [200, 422, 500])
+def test_log_lines_carry_no_request_data(httpx_mock, auth_api_key, caplog, status_code):
+    # The reply echoes the request, as an API validation error can.
+    httpx_mock.add_response(status_code=status_code, json=SENSITIVE)
+    ottu = Ottu(merchant_id="test.ottu.dev", auth=auth_api_key)
+    with caplog.at_level(logging.DEBUG, logger="ottu-py"):
+        ottu.send_request(
+            path="/any/path",
+            method="POST",
+            json=SENSITIVE,
+            params=SENSITIVE,
+            headers={"X-Customer": SENSITIVE["customer_email"]},
+        )
+    assert ottu_log_lines(caplog) == [
+        "Sending POST request to /any/path",
+        f"Received {status_code} response from POST /any/path",
+    ]
+
+
+def test_transport_error_log_line_carries_no_request_data(mocker, auth_api_key, caplog):
+    mocker.patch(
+        "httpx._client.Client.request",
+        side_effect=httpx.ConnectError(str(SENSITIVE)),
+    )
+    ottu = Ottu(merchant_id="test.ottu.dev", auth=auth_api_key)
+    with caplog.at_level(logging.DEBUG, logger="ottu-py"):
+        ottu.send_request(path="/any/path", method="POST", json=SENSITIVE)
+    assert ottu_log_lines(caplog) == [
+        "Sending POST request to /any/path",
+        "Received 500 response from POST /any/path",
+    ]
+
+
+def test_card_delete_log_lines_mask_the_token(httpx_mock, auth_api_key, caplog):
+    httpx_mock.add_response(status_code=204)
+    ottu = Ottu(merchant_id="test.ottu.dev", auth=auth_api_key)
+    with caplog.at_level(logging.DEBUG, logger="ottu-py"):
+        ottu.cards.delete(token=SENSITIVE["token"], customer_id="cust-1")
+    assert ottu_log_lines(caplog) == [
+        "Sending DELETE request to /b/pbl/v2/card/***/",
+        "Received 204 response from DELETE /b/pbl/v2/card/***/",
+    ]
+    # Only the log line is masked; the request still names the card.
+    assert SENSITIVE["token"] in httpx_mock.get_request().url.path

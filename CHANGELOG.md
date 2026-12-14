@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.2.0 — unreleased
+
+- Task #160122: log lines no longer contain request data. Request and response lines now carry only the method, URL path and status: no request arguments, bodies, headers, query string or error body, at any level. The saved-card token in the card delete path is logged as `***`. The Django webhook view logs only `session_id` and `order_no`, not the body. Log levels are unchanged. If you search or filter logs by the old message text, update it. The error body is still returned to your code in `error`.
+
+---
+
 ## 3.1.0 — December 4, 2026
 
 - Task #162388, Task #161439: the `django` extra now allows Django 4.2 to 6.x (`django>=4.2,<7`), up from `<4.3`. Projects on Django 5.2 LTS, 6.0 and 6.1 can install `ottu-py[django]`. CI tests Django 4.2, 5.2, 6.0 and 6.1. The SDK code is unchanged.

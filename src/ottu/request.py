@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from . import urls
 from .mixins import ResponseMixin
 
 logger = logging.getLogger("ottu-py")
@@ -102,33 +103,42 @@ class BaseRequestResponseHandler:
             error={"detail": str(exc)},
         )
 
+    # Log lines carry method, path and status only: kwargs, bodies and headers hold
+    # card tokens and customer data.
+
+    @property
+    def _log_path(self) -> str:
+        # Deleting a card puts the saved-card token in the path.
+        head, prefix, token = self.path.partition(urls.USER_CARDS)
+        return f"{head}{prefix}***/" if token else self.path
+
+    @property
+    def _log_method(self) -> str:
+        # The SDK passes an HTTPMethod enum; log "POST", not "HTTPMethod.POST".
+        return getattr(self.method, "value", self.method)
+
     def _log_request(self):
-        logger.info(
-            f"Sending {self.method} request to {self.url} with args {self.kwargs}",
-        )
+        logger.info("Sending %s request to %s", self._log_method, self._log_path)
 
     def _log_response(self, response: OttuPYResponse):
+        status = response.status_code
+        # A 4xx is the server's answer about this request (e.g. PSQ "no payment
+        # attempts"); the caller decides whether it is a failure. Auth failures
+        # (401/403/407), request timeouts (408), 5xx and transport errors (which
+        # arrive as 5xx) mean something is broken.
         if response.success:
-            logger.info(
-                f"Received {response.status_code} response "
-                f"from {self.url} with args {self.kwargs}",
-            )
+            level = logging.INFO
+        elif 400 <= status < 500 and status not in (401, 403, 407, 408):
+            level = logging.WARNING
         else:
-            # A 4xx is the server's answer about this request (e.g. PSQ "no payment
-            # attempts"); the caller decides whether it is a failure. Auth failures
-            # (401/403/407), request timeouts (408), 5xx and transport errors (which
-            # arrive as 5xx) mean something is broken.
-            status = response.status_code
-            level = (
-                logging.WARNING
-                if 400 <= status < 500 and status not in (401, 403, 407, 408)
-                else logging.ERROR
-            )
-            logger.log(
-                level,
-                f"Received {response.status_code} response "
-                f"from {self.url} with args {self.kwargs}. Error: {response.error}",
-            )
+            level = logging.ERROR
+        logger.log(
+            level,
+            "Received %s response from %s %s",
+            status,
+            self._log_method,
+            self._log_path,
+        )
 
 
 class RequestResponseHandler(BaseRequestResponseHandler):
