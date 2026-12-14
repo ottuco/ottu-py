@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.2.0 — unreleased
+## 3.2.0 — December 14, 2026
 
 - Task #160122: log lines on the `ottu-py` logger no longer contain request data. No request arguments, bodies, headers, query string or error body, at any level.
   - Lines carry the method, host, URL path, status and duration. A request about a payment session also carries `session_id`.
