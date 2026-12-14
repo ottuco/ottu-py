@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import logging
 from types import SimpleNamespace
 
 import pytest
@@ -41,6 +42,25 @@ class TestWebhookReceiveView:
         assert pre_count + 1 == post_count
         assert response.status_code == 200
         assert response.json() == {"detail": "Success"}
+
+    def test_webhook_log_line_has_identifiers_only(self, client, caplog):
+        payload = {
+            **webhook_payload,
+            "session_id": "sess-1",
+            "order_no": "order-1\nforged",
+            "token": "test-token-not-sensitive",
+            "customer_email": "jane.roe@example.com",
+        }
+        with caplog.at_level(logging.DEBUG, logger="ottu-py"):
+            client.post(
+                reverse("webhook-receiver"),
+                data=payload,
+                content_type="application/json",
+            )
+        lines = [r.getMessage() for r in caplog.records if r.name == "ottu-py"]
+        assert lines == [
+            "Webhook received: session_id='sess-1' order_no='order-1\\nforged'",
+        ]
 
     def test_unverified(self, client):
         pre_count = Webhook.objects.count()

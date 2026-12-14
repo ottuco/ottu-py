@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.2.0 — December 14, 2026
+
+- Task #160122: log lines on the `ottu-py` logger no longer contain request data. No request arguments, bodies, headers, query string or error body, at any level.
+  - Lines carry the method, host, URL path, status and duration. A request about a payment session also carries `session_id`.
+  - A rejected request lists the names of the fields in the error reply, never their values. The error body is still returned to your code in `error`.
+  - A request that fails in transport or inside the SDK names the exception type, never its message.
+  - The saved-card token in the card delete path is logged as `***`. The Django webhook view logs only `session_id` and `order_no`.
+  - Each record also carries `ecs_event`, `http` and `url` fields, plus `error` on a failure, for structured log handlers. Nothing new to install: this is standard `logging`.
+  - Log levels are unchanged. If you search or filter logs by the old message text, update it. Error tools that group by message template now group these lines together.
+  - The HTTP library's own `httpx` logger still writes the full URL at `INFO`, including the query string and, for a card delete, the token. Set the `httpx` logger to `WARNING` if that matters to you.
+
+---
+
 ## 3.1.0 — December 4, 2026
 
 - Task #162388, Task #161439: the `django` extra now allows Django 4.2 to 6.x (`django>=4.2,<7`), up from `<4.3`. Projects on Django 5.2 LTS, 6.0 and 6.1 can install `ottu-py[django]`. CI tests Django 4.2, 5.2, 6.0 and 6.1. The SDK code is unchanged.

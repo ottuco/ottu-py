@@ -56,7 +56,13 @@ class WebhookViewAbstractView(ContextMixin, View):
         return instance
 
     def post(self, request, *args, **kwargs):
-        logger.info(f"Webhook received: {self.data}")
+        # Identifiers only: the body holds customer data. %r, because the body is
+        # not verified yet and must not be able to forge log lines.
+        logger.info(
+            "Webhook received: session_id=%r order_no=%r",
+            self.data.get("session_id"),
+            self.data.get("order_no"),
+        )
         verified = self.verify()
         if not verified:
             return JsonResponse(
