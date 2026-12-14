@@ -30,6 +30,7 @@ class BaseRequestResponseHandler:
         self.method = method
         self.url = url
         self.kwargs = kwargs
+        self._error_type: str | None = None
 
     @property
     def path(self) -> str:
@@ -95,6 +96,8 @@ class BaseRequestResponseHandler:
         return self._parse_error(exc, status_code=status_code)
 
     def _parse_error(self, exc: Exception, status_code: int = 500) -> OttuPYResponse:
+        # The type only: an exception message can quote request values.
+        self._error_type = type(exc).__name__
         return OttuPYResponse(
             success=False,
             status_code=status_code,
@@ -102,9 +105,6 @@ class BaseRequestResponseHandler:
             response={},
             error={"detail": str(exc)},
         )
-
-    # Log lines carry method, path and status only: kwargs, bodies and headers hold
-    # card tokens and customer data.
 
     @property
     def _log_path(self) -> str:
@@ -116,6 +116,9 @@ class BaseRequestResponseHandler:
     def _log_method(self) -> str:
         # The SDK passes an HTTPMethod enum; log "POST", not "HTTPMethod.POST".
         return getattr(self.method, "value", self.method)
+
+    # Log lines never carry kwargs, bodies or headers: they hold card tokens and
+    # customer data.
 
     def _log_request(self):
         logger.info("Sending %s request to %s", self._log_method, self._log_path)
@@ -132,6 +135,17 @@ class BaseRequestResponseHandler:
             level = logging.WARNING
         else:
             level = logging.ERROR
+        if self._error_type:
+            # The status is the SDK's own, so do not say a response was received.
+            logger.log(
+                level,
+                "Request %s %s failed with %s, returning %s",
+                self._log_method,
+                self._log_path,
+                self._error_type,
+                status,
+            )
+            return
         logger.log(
             level,
             "Received %s response from %s %s",
