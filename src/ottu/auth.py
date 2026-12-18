@@ -10,20 +10,18 @@ except ImportError:  # pragma: no cover
 
 
 class BasicAuth(_BasicAuth):
-    def __bool__(self):
-        """
-        Sample Pseudo Code:
-            token = username:password
-            encoded_token = encode(token)
-            header = f"Basic {encoded_token}"
+    _EMPTY_AUTH_HEADER = _BasicAuth("", "")._auth_header
 
-        Explanation:
-            The `token` contains at least 1 character, which is colon `:`.
-            The word `Basic` is 5 characters long.
-            White space is 1 character long.
-            In total, the length of the header is 7 + len(token).
+    def __bool__(self) -> bool:
         """
-        return len(self._auth_header) > 7
+        Return False when both username and password are empty.
+
+        `httpx.BasicAuth` base64-encodes `username:password`, so empty
+        credentials still produce a 10-character header (6-char prefix plus
+        4-char base64 of `":"`), the same length as short credentials such as
+        `"u:p"`.
+        """
+        return self._auth_header != self._EMPTY_AUTH_HEADER
 
 
 class BasicAuthorizationHeaderAuth(Auth):
