@@ -44,6 +44,21 @@ def test_auth(httpx_mock, auth_instance, expected_header):
     assert auth_header == expected_header
 
 
+@pytest.mark.parametrize(
+    "username, password, expected",
+    [
+        ("", "", False),
+        (b"", b"", False),
+        ("u", "p", True),
+        ("u", "", True),
+        ("", "p", True),
+        ("username", "password", True),
+    ],
+)
+def test_basic_auth_bool(username, password, expected):
+    assert bool(BasicAuth(username=username, password=password)) is expected
+
+
 class KCAuthTestMixin:
     __test__ = False
     auth: BasicAuth
